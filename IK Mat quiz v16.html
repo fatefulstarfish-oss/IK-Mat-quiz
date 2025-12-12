@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="no">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>IK-Mat — Quiz</title>
+<style>
+  :root{--bg:#0b1220;--card:#071326;--primary:#0b6fff;--accent:#00a3ff}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;margin:0;background:var(--bg);color:#fff;display:flex;align-items:flex-start;justify-content:center;min-height:100vh;padding:32px}
+  .container{max-width:1000px;width:100%}
+  .card{background:#071326;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,0.6);padding:22px;border:1px solid rgba(255,255,255,0.03)}
+  h1{margin:0 0 6px;font-size:22px;color:#fff}
+  p.lead{margin:0 0 14px;color:#cbd5e1}
+  .q{margin:18px 0;padding:18px;border-radius:8px;background:#ffffff;color:#000000}
+  .options{display:block;gap:8px;margin-top:12px}
+  .options label{display:block;padding:12px;border-radius:8px;cursor:pointer;background:#fbfdff;border:1px solid #eef6ff;margin-bottom:8px;color:#000}
+  input[type="radio"]{margin-right:10px}
+  .controls{display:flex;gap:8px;align-items:center;margin-top:12px}
+  .btn{background:var(--primary);color:white;border:0;padding:10px 14px;border-radius:8px;font-weight:600;cursor:pointer}
+  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.08)}
+  .progress{height:10px;background:#e6eefc;border-radius:999px;overflow:hidden;margin-top:12px}
+  .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--primary),var(--accent));width:0%}
+  .result{padding:12px;border-radius:8px;margin-top:12px;background:#e6fff5;color:#034d2b;font-weight:600;display:none}
+  .fail{background:#fff4f4;color:#7a1f1f;display:none;padding:12px;border-radius:8px;margin-top:12px}
+  .small{font-size:13px;color:#cbd5e1}
+  .diploma-area{margin-top:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  input.name{padding:8px;border:1px solid #d7e2f7;border-radius:8px}
+  footer{margin-top:18px;color:#94a3b8;font-size:13px}
+  .muted{color:#94a3b8}
+  .meta{display:flex;gap:12px;align-items:center;margin-top:10px}
+  .chart-wrap{margin-top:18px;background:#ffffff;padding:12px;border-radius:8px}
+  .btn-danger{background:#d23f4a}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card" role="main" aria-live="polite">
+    <h1>IK-Mat — Quiz</h1>
+    <p class="lead">Quiz for kokk/kjøkkenpersonell. Svar på alle spørsmål for å fullføre. Diplomet inkluderer tid brukt.</p>
+
+    <div id="intro">
+      <p class="muted"><span id="introCount">0</span> spørsmål • Middels nivå • Flervalg (3 alternativer). Trykk <strong>Start quiz</strong> for å begynne.</p>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <input id="participant" class="name" placeholder="Skriv navn til diplomet (valgfritt)">
+        <button id="startBtn" class="btn">Start quiz</button>
+      </div>
+    </div>
+
+    <div id="quiz" style="display:none">
+      <div id="progressText">Spørsmål <span id="qnum">1</span> / <span id="qtotal">0</span></div>
+      <div class="progress" aria-hidden="true"><i id="progBar"></i></div>
+      <div class="meta">
+        <div class="small">Tid brukt: <span id="elapsed">00:00</span></div>
+      </div>
+      <div id="questionArea"></div>
+      <div class="controls">
+        <button id="prevBtn" class="btn ghost" disabled>Forrige</button>
+        <button id="nextBtn" class="btn" disabled>Neste</button>
+        <div style="margin-left:auto">
+          <button id="finishFinalBtn" class="btn-danger btn">Fullfør quiz</button>
+        </div>
+      </div>
+      <div id="hintBox" class="small" style="margin-top:8px"></div>
+    </div>
+
+    <div id="summary" style="display:none">
+      <h2 style="color:#fff">Resultat</h2>
+      <div id="scoreBox" class="result"></div>
+      <div id="failBox" class="fail"></div>
+
+      <div class="chart-wrap" id="chartWrap" style="display:none">
+        <h3 style="margin:0 0 8px 0;color:#0b1220">Resultat per kategori</h3>
+        <canvas id="catChart" width="860" height="300"></canvas>
+        <div id="catLegend" style="margin-top:8px;color:#0b1220;font-size:14px"></div>
+      </div>
+
+      <div class="diploma-area">
+        <label for="participantName" class="small">Navn til diplom</label>
+        <input id="participantName" class="name" placeholder="Ditt navn">
+        <button id="genDiploma" class="btn" disabled>Generer diplom (PNG)</button>
+        <a id="downloadLink" class="small" style="display:none;margin-left:8px"></a>
+        <button id="retryBtn" class="btn ghost" style="margin-left:8px">Prøv på nytt</button>
+      </div>
+
+      <div id="wrongList" style="margin-top:20px;color:#fff;"></div>
+<div id="completedList" style="margin-top:18px;color:#fff;font-size:14px"></div>
+<footer>IK-Mat quiz.</footer>
+    </div>
+  </div>
+</div>
+
+<script>
+// Questions array (27 questions) — Listeria question removed
+const questions = [
+  {q:"Hva er korrekt maksimumstemperatur for oppbevaring av ferske, lett bedervelige matvarer i kjøleskap?", desc:"Korrekt temperatur sikrer at bakterievekst begrenses. Mange rutiner bruker 4 °C som øvre grense.", choices:["0–2 °C","4 °C eller lavere","8 °C eller lavere"], a:1, cat:"Temperatur"},
+  {q:"Hvor lenge kan tint, tidligere fryst fisk oppbevares i kjøleskap før den må kasseres?", desc:"Tining forkorter holdbarheten; 48 timer er en vanlig konservativ praksis.", choices:["24 timer","48 timer","72 timer"], a:1, cat:"Temperatur"},
+  {q:"Hva regnes som god praksis for håndvask i kjøkkenet?", desc:"Riktig håndvask reduserer smitterisiko; tid, såpe og tørking er viktig.", choices:["Skyll hendene i kaldt vann","Vaske med såpe i minst 20 sekunder og tørke godt","Tørke hendene på forkleet"], a:1, cat:"Hygiene"},
+  {q:"Hva er god fremgangsmåte ved rengjøring og vedlikehold av oppvaskmaskin?", desc:"Rengjøring av filter og riktig kjemikaliebruk sikrer hygiene og maskinens funksjon.", choices:["Fjerne matrester, rengjøre filter og kjøre vedlikeholdssyklus","Bruke kun varmt vann","Tømme og la lufttørke uten rengjøring"], a:0, cat:"Hygiene"},
+  {q:"Hvilket dokument beskriver vanligvis kritiske kontrollpunkter (CCP) i produksjonen?", desc:"CCP er trinn der kontroll er nødvendig for å forhindre eller redusere en matvaresikkerhetsfare.", choices:["Opplæringsplan","HACCP-plan","Sikkerhetsdatablad (SDS)"], a:1, cat:"HACCP"},
+  {q:"Hvordan håndteres allergener best i et kjøkken?", desc:"Forebygging av krysskontaminering og korrekt merking reduserer allergirisiko for gjester.", choices:["Sørge for separasjon, tydelig merking og krysskontrollrutiner","Alltid bruke samme utstyr uten rengjøring","Gi kunder kun muntlig informasjon"], a:0, cat:"Allergener"},
+  {q:"Hva er korrekt tiltak ved skadedyrfunn i kjøkkenet eller om bord?", desc:"Skadedyr utgjør en risiko for mattrygghet; tiltak må dokumenteres og følges opp.", choices:["Dokumentere, melde fra og iverksette skadedyrkontroll","Ignorere hvis det er enkelt","Spraye egetmiddel uten å informere leder"], a:0, cat:"Skadedyr"},
+  {q:"Hvilket tiltak er mest effektivt for å forebygge krysskontaminering?", desc:"Krysskontaminering skjer ofte via utstyr, hender og oppbevaring; fargekoding og rutiner minsker risiko.", choices:["Fargekoding av utstyr og hyppig rengjøring","Oppbevare råvarer og ferdigmat sammen","Bruke samme skjærebrett for alt"], a:0, cat:"Hygiene"},
+  {q:"Hvordan bør varm, kokt mat nedkjøles før langtidslagring?", desc:"Mat som ikke serveres umiddelbart skal kjøles raskt for å redusere bakterievekst. Oppdatert: fra 60 °C til 7 °C innen 2 timer, deretter til ≤4 °C så raskt som mulig.", choices:["Fra 60 °C til 7 °C innen 2 timer, deretter til ≤4 °C raskt","Ned til 10 °C innen 4 timer","Ned til 7 °C innen 6 timer"], a:0, cat:"Temperatur"},
+  {q:"Hvilket element er typisk i avviksbehandling i IK-Mat?", desc:"Avviksbehandling sikrer at feil dokumenteres og følges opp.", choices:["Registrere avvik, iverksette tiltak og dokumentere","Skjule avvik for kunder","Kaste dokumentasjon etter en uke"], a:0, cat:"Avvik"},
+  {q:"Når bør kalibrering av termometer utføres?", desc:"Riktige temperaturmålinger krever at instrumentene er kalibrert med jevne mellomrom.", choices:["Regelmessig etter plan og ved mistanke om feil","Kun når termometeret faller i gulvet","Når ansatte aksepterer avvik"], a:0, cat:"Temperatur"},
+  {q:"Hva er riktig praksis for oppbevaring av åpnet emballasje med tørrvarer?", desc:"Korrekt oppbevaring beskytter mot fukt, skadedyr og forurensning.", choices:["Oppbevare i lukkede, merkede beholdere","Tømme alt i en åpen kasse","La i originalemballasje uten forsegling"], a:0, cat:"Operasjon"},
+  {q:"Hva bør du gjøre hvis en ansatt med direkte matkontakt har omgangssyke-symptomer?", desc:"Sykdom hos matansatte kan føre til store konsekvenser - tiltak må iverksettes.", choices:["Sende vedkommende hjem eller flytte fra direkte matkontakt","La vedkommende jobbe, men bruke hansker","Gi medisin og la vedkommende fortsette"], a:0, cat:"Hygiene"},
+  {q:"Hvilket område må kontrolleres spesielt for biofilm og bakterievekst?", desc:"Biofilm dannes ofte i våtrom og steder med organisk materiale.", choices:["Vasker, sluk og avløp","Skap for tørrvarer","Kontorlokaler"], a:0, cat:"Hygiene"},
+  {q:"Hva er et viktig element i revisjon av IK-Mat?", desc:"Revisjon kombinerer dokumentgjennomgang og observasjon for å vurdere etterlevelse.", choices:["Gjennomgå dokumentasjon, observere praksis og følge opp tiltak","Kun snakke med kunder","Utelukkende teoretisk test"], a:0, cat:"Revisjon"},
+  {q:"Hva er anbefalt fremgangsmåte ved tining av næringsmidler?", desc:"Kontrollert tining minsker risiko for bakterievekst og sikrer produktkvalitet.", choices:["Tine i kjøleskap eller under kontrollerte forhold","Tine i romtemperatur på benk","Tine i varmt vann for raskere prosess"], a:0, cat:"Operasjon"},
+  {q:"Hvilken temperatur regnes som 'fareområdet' for bakterievekst i mat (°C)?", desc:"'Fareområdet' er temperaturintervallet hvor mange patogener trives best.", choices:["5–60 °C","0–4 °C","60–100 °C"], a:0, cat:"Temperatur"},
+  {q:"Hva er riktig tilnærming til dokumentasjon av rengjøring?", desc:"Regelmessig skriftlig dokumentasjon sikrer sporbarhet og gjør det enklere å følge opp.", choices:["Lage og fylle ut rengjøringsplan og logg regelmessig","Kun muntlig avtale","Ikke dokumentere for å spare tid"], a:0, cat:"Dokumentasjon"},
+  {q:"Hva bør være gjort før bruk av kjemikalier i kjøkkenet?", desc:"Sikker håndtering av kjemikalier krever at SDS og bruksanvisning følges.", choices:["Sjekke sikkerhetsdatablad (SDS) og følge bruksanvisning","Blande kjemikalier tilfeldig","Oppbevare kjemikalier i matlagingsområdet"], a:0, cat:"Kjemikalier"},
+  
+  {q:"Hva er riktig minimumskrav for trygg gjenoppvarming av ferdigmat eller nedkjølt mat?", desc:"Ved gjenoppvarming skal maten varmes til en kjernetemperatur på over 75 °C i alle deler av produktet.", choices:[">75 °C i kjernetemperatur","Minimum 50 °C","Minimum 60 °C"], a:0, cat:"Temperatur"},
+  {q:"Hvordan bør rester behandles for trygg håndtering og gjenbruk?", desc:"Rester må håndteres slik at de ikke utgjør smitterisiko ved gjenoppvarming.", choices:["Rask avkjøling, oppbevaring ved kjøletemperatur og korrekt gjenoppvarming","La stå i romtemperatur før oppbevaring","Blande med nye retter uten kontroll"], a:0, cat:"Operasjon"},
+  {q:"Hvilken rutine reduserer risiko for krysskontaminering ved bruk av kniver?", desc:"Kniver kan spre bakterier mellom råvarer og ferdigmat hvis ikke riktig rutine følges.", choices:["Vaske og desinfisere mellom bruk på ulike råvarer","Bruke samme kniv uten rengjøring","Skyll med vann kun"], a:0, cat:"Hygiene"},
+  {q:"Når bør en HACCP-plan revideres?", desc:"Hendelser, endringer i prosess eller periodisk revisjon kan utløse revisjon av HACCP.", choices:["Ved endring i prosess eller minst årlig","Aldri etter opprettelse","Kun når et avvik oppstår"], a:0, cat:"HACCP"},
+  {q:"Hva er riktig håndtering av matkontaktmaterialer?", desc:"Matkontaktmaterialer må være egnet og rene for å unngå overføring av farer.", choices:["Bruke egnet, rengjort og godkjent materiale og følge rutiner","Bruke enhver tilgjengelig emballasje","Bruke skitne kluter for å spare tid"], a:0, cat:"Operasjon"},
+  {q:"Hvilket dokument bør finnes ved mottak av farlig kjemikalie?", desc:"Sikker bruk krever at dokumentasjon følger produktet.", choices:["Sikkerhetsdatablad (SDS)","Kvittering alene","Ingen dokumentasjon nødvendig"], a:0, cat:"Kjemikalier"},
+  {q:"Hva bør inngå i en opplæringsplan for nytt kjøkkenpersonell?", desc:"Opplæring sikrer at ansatte kjenner rutiner og farer.", choices:["Hygiene, temperaturkontroll, allergener og prosedyrer","Kun introduksjon til kantinen","Ingen opplæring nødvendig"], a:0, cat:"Dokumentasjon"},
+  {q:"Hva er første skritt når et alvorlig avvik påvises i en matprosess?", desc:"Alvorlige avvik kan kreve umiddelbar handling for å hindre skade.", choices:["Sikre produktet, stoppe prosess og dokumentere avvik","Ignorere og fortsette produksjon","Ringe leverandør senere"], a:0, cat:"Avvik"}
+];
+
+// update intro and totals
+document.addEventListener('DOMContentLoaded', ()=>{
+  document.getElementById('qtotal').textContent = questions.length;
+  document.getElementById('introCount').textContent = 27;
+});
+
+// Shuffle choices and adjust correct index
+(function shuffleChoicesKeepAnswer() {
+  function shuffleArray(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+  }
+  for(let qi=0; qi<questions.length; qi++){
+    const q = questions[qi];
+    const pairs = q.choices.map((c, idx)=>({c, idx}));
+    shuffleArray(pairs);
+    q.choices = pairs.map(p=>p.c);
+    const newIndex = pairs.findIndex(p=>p.idx === q.a);
+    q.a = newIndex === -1 ? 0 : newIndex;
+  }
+})();
+
+let current = 0;
+let answers = new Array(questions.length).fill(null);
+let startTime = null;
+let timerInterval = null;
+
+// Elements
+const qtotal = document.getElementById('qtotal');
+const questionArea = document.getElementById('questionArea');
+const qnum = document.getElementById('qnum');
+const progBar = document.getElementById('progBar');
+const startBtn = document.getElementById('startBtn');
+const intro = document.getElementById('intro');
+const quiz = document.getElementById('quiz');
+const summary = document.getElementById('summary');
+const scoreBox = document.getElementById('scoreBox');
+const failBox = document.getElementById('failBox');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const finishFinalBtn = document.getElementById('finishFinalBtn');
+const hintBox = document.getElementById('hintBox');
+const participantInput = document.getElementById('participant');
+const participantName = document.getElementById('participantName');
+const elapsed = document.getElementById('elapsed');
+const genDiplomaBtn = document.getElementById('genDiploma');
+const downloadLink = document.getElementById('downloadLink');
+const retryBtn = document.getElementById('retryBtn');
+const chartWrap = document.getElementById('chartWrap');
+const catLegend = document.getElementById('catLegend');
+
+// Wire buttons
+startBtn.addEventListener('click', startQuiz);
+finishFinalBtn.addEventListener('click', finishQuiz);
+if(retryBtn) retryBtn.addEventListener('click', ()=>{ window.location.reload(); });
+
+function startQuiz(){
+  startTime = Date.now();
+  timerInterval = setInterval(()=>{ elapsed.textContent = formatTime(Date.now()-startTime); }, 1000);
+  intro.style.display='none';
+  quiz.style.display='block';
+  participantName.value = participantInput.value || '';
+  renderQuestion();
+}
+
+function formatTime(ms){ const totalSec = Math.floor(ms/1000); const min = String(Math.floor(totalSec/60)).padStart(2,'0'); const sec = String(totalSec % 60).padStart(2,'0'); return `${min}:${sec}`; }
+
+function renderQuestion(){
+  const item = questions[current];
+  qnum.textContent = current+1;
+  qtotal.textContent = 27;
+  progBar.style.width = Math.round(((current)/ (questions.length - 1)) * 100) + '%';
+  hintBox.textContent = '';
+  let html = `<div class="q" aria-live="polite"><strong>${item.q}</strong>`;
+  html += `<div class="desc" style="margin-top:8px">${item.desc || ''}</div>`;
+  html += '<div class="options">';
+  item.choices.forEach((c,i)=>{
+    const checked = answers[current]===i ? 'checked' : '';
+    html += `<label><input type="radio" name="opt" value="${i}" ${checked}> ${c}</label>`;
+  });
+  html += '</div></div>';
+  questionArea.innerHTML = html;
+
+  // add listeners
+  questionArea.querySelectorAll('input[name="opt"]').forEach(el=>{
+    el.addEventListener('change',(e)=>{
+      answers[current] = parseInt(e.target.value);
+      // enable next when answered
+      nextBtn.disabled = false;
+      // if last question, auto-finish
+      if(current === questions.length - 1){
+        setTimeout(()=>{ finishQuiz(); }, 120);
+      }
+    });
+  });
+
+  prevBtn.disabled = current===0;
+  nextBtn.disabled = answers[current]===null;
+  nextBtn.textContent = current === questions.length-1 ? 'Neste' : 'Neste';
+}
+
+prevBtn.addEventListener('click', ()=>{ if(current>0){ current--; renderQuestion(); }});
+nextBtn.addEventListener('click', ()=>{ if(current < questions.length-1){ current++; renderQuestion(); }});
+
+function finishQuiz(){
+  // ensure all answered
+  const unanswered = questions.filter((_,i)=>answers[i]===null).length;
+  if(unanswered > 0){
+    alert('Du må svare på alle spørsmål før fullføring. Gjenstår: ' + unanswered + ' spørsmål.');
+    return;
+  }
+  clearInterval(timerInterval);
+  const endTime = Date.now();
+  const durationMs = endTime - startTime;
+  // compute score and stats
+  let correct = 0;
+  const stats = {};
+  questions.forEach((q,i)=>{
+    const cat = q.cat || 'Ukjent';
+    if(!stats[cat]) stats[cat] = {correct:0, total:0};
+    stats[cat].total += 1;
+    if(answers[i] === q.a){
+      correct++;
+      stats[cat].correct = (stats[cat].correct || 0) + 1;
+    } else {
+      stats[cat].correct = stats[cat].correct || 0;
+    }
+  });
+  const pct = Math.round((correct / questions.length) * 100);
+  quiz.style.display='none';
+  summary.style.display='block';
+  try {
+    const key = 'ikmat_completed_list_v1';
+    const raw = localStorage.getItem(key) || '[]';
+    const list = JSON.parse(raw);
+    const el = document.getElementById('completedList');
+    if(el){
+      if(list.length===0){ el.innerHTML = '<h3>Tidligere deltakere:</h3><p>Ingen registrerte enda.</p>'; }
+      else {
+        let out = '<h3>Tidligere deltakere:</h3><ul style="margin:6px 0 0 18px">';
+        // show up to 20 most recent
+        const recent = list.slice(-20).reverse();
+        recent.forEach(item=>{
+          const d = new Date(item.time);
+          out += `<li>${escapeHtml(item.name)} — ${d.toLocaleString('nb-NO')} — ${item.score}%</li>`;
+        });
+        out += '</ul>';
+        el.innerHTML = out;
+      }
+    }
+  } catch(e){ console.warn('Could not read completion list', e); }
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  scoreBox.style.display='block';
+  scoreBox.textContent = `Du fikk ${correct} av ${questions.length} (${pct}%).`;
+  if(pct >= 80){
+    failBox.style.display='none';
+    scoreBox.style.background = '#e6fff5';
+    genDiplomaBtn.disabled = false;
+  } else {
+    failBox.style.display='block';
+    failBox.textContent = 'Du nådde ikke minimumskravet på 80 %. Du kan gå tilbake og ta quizen på nytt.';
+    genDiplomaBtn.disabled = true;
+  }
+  
+window._quizResult = {name: participantName.value || participantInput.value || 'Deltaker', correct, total: questions.length, pct, stats, durationMs};
+
+  // Log completion to localStorage (keep last 200 entries)
+  try {
+    const res = window._quizResult;
+    const key = 'ikmat_completed_list_v1';
+    const raw = localStorage.getItem(key) || '[]';
+    const list = JSON.parse(raw);
+    // store timestamp and name
+    list.push({name: res.name, time: Date.now(), score: res.pct});
+    // keep most recent 200
+    while(list.length>200) list.shift();
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch(e){ console.warn('Could not save completion list', e); }
+
+
+let wrongHtml = "<h3>Feil besvarte spørsmål:</h3>";
+let hasWrong = false;
+questions.forEach((q,i)=>{
+  if(answers[i] !== q.a){
+    hasWrong = true;
+    wrongHtml += "<p><strong>Spørsmål " + (i+1) + ":</strong> " + q.q + "</p>";
+  }
+});
+if(!hasWrong){
+  wrongHtml += "<p>Ingen feil! Flott jobbet.</p>";
+}
+document.getElementById('wrongList').innerHTML = wrongHtml;
+
+  // draw category chart
+  const cats = Object.keys(stats);
+  const correctVals = cats.map(c => stats[c].correct || 0);
+  const incorrectVals = cats.map((c,i) => stats[c].total - (stats[c].correct || 0));
+  drawCategoryChart(cats, correctVals, incorrectVals);
+}
+
+function drawCategoryChart(labels, correctVals, incorrectVals){
+  const canvas = document.getElementById('catChart');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const padding = 40;
+  const w = canvas.width - padding*2;
+  const h = canvas.height - padding*2;
+  const maxVal = Math.max(...labels.map((_,i)=> correctVals[i] + incorrectVals[i]), 1);
+  const barGroupWidth = Math.min(80, w / labels.length);
+  const barWidth = Math.floor(barGroupWidth * 0.35);
+  const gap = (w - labels.length * barGroupWidth) / (labels.length + 1);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = '#0b1220';
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'center';
+  labels.forEach((lab,i)=>{
+    const xGroup = padding + gap*(i+1) + i*barGroupWidth;
+    const incorrectH = (incorrectVals[i]/maxVal) * h;
+    const correctH = (correctVals[i]/maxVal) * h;
+    ctx.fillStyle = '#f0f6ff';
+    ctx.fillRect(xGroup, padding + (h - incorrectH), barWidth, incorrectH);
+    ctx.fillStyle = '#0b6fff';
+    ctx.fillRect(xGroup + barWidth + 6, padding + (h - correctH), barWidth, correctH);
+    ctx.fillStyle = '#0b1220';
+    ctx.fillText(`${correctVals[i]}/${correctVals[i]+incorrectVals[i]}`, xGroup + barGroupWidth/2, padding + (h - Math.max(correctH, incorrectH)) - 8);
+    wrapText(ctx, lab, xGroup + barGroupWidth/2, padding + h + 18, barGroupWidth, 14);
+  });
+  catLegend.innerHTML = `<span style="display:inline-block;margin-right:12px"><span style="display:inline-block;width:14px;height:14px;background:#0b6fff;margin-right:6px;vertical-align:middle"></span>Rett</span>
+  <span style="display:inline-block;margin-right:12px"><span style="display:inline-block;width:14px;height:14px;background:#f0f6ff;margin-right:6px;vertical-align:middle;border:1px solid #cfe2ff"></span>Galt</span>`;
+  chartWrap.style.display = 'block';
+}
+
+function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
+  const words = text.split(' ');
+  let line = '';
+  let cursorY = y;
+  ctx.fillStyle = '#0b1220';
+  for (let n = 0; n < words.length; n++) {
+    const testLine = line + words[n] + ' ';
+    const metrics = ctx.measureText(testLine);
+    if (metrics.width > maxWidth && n > 0) {
+      ctx.fillText(line, x, cursorY);
+      line = words[n] + ' ';
+      cursorY += lineHeight;
+    } else {
+      line = testLine;
+    }
+  }
+  ctx.fillText(line, x, cursorY);
+}
+
+// Diploma generation — new final design including time used
+document.getElementById('genDiploma').addEventListener('click', ()=>{
+  const res = window._quizResult;
+  if(!res) return alert('Ingen resultat tilgjengelig.');
+  if(res.pct < 80) return alert('Du må ha minst 80 % for å generere diplom.');
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1600;
+  canvas.height = 1131;
+  const ctx = canvas.getContext('2d');
+
+  // White background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // Thin border
+  ctx.strokeStyle = '#dbe8ff';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(40,40,canvas.width-80,canvas.height-80);
+
+  // Header block with gradient
+  const grad = ctx.createLinearGradient(0,0,canvas.width,0);
+  grad.addColorStop(0,'#0b6fff');
+  grad.addColorStop(1,'#00a3ff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(80,60,canvas.width-160,120);
+
+  // Title
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('DIPLOM — IK-Mat', canvas.width/2, 125);
+
+  // Recipient name
+  ctx.fillStyle = '#0b1220';
+  ctx.font = 'bold 40px serif';
+  ctx.fillText(res.name, canvas.width/2, 300);
+
+  // Result summary
+  ctx.font = '22px serif';
+  ctx.fillText(`Har bestått IK-Mat quiz for kokk/kjøkkenpersonell`, canvas.width/2, 350);
+  ctx.fillText(`Resultat: ${res.correct} av ${res.total} (${res.pct}%)`, canvas.width/2, 390);
+
+  // Time used
+  const minutes = Math.floor(res.durationMs / 60000);
+  const seconds = Math.floor((res.durationMs % 60000) / 1000);
+  ctx.fillText(`Tid brukt: ${minutes} min ${seconds} sek`, canvas.width/2, 430);
+
+  // Date and signature area
+  const d = new Date();
+  ctx.font = '18px serif';
+  ctx.fillText(`Dato: ${d.toLocaleDateString('nb-NO')}`, canvas.width/2, 470);
+
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2 - 220, 720);
+  ctx.lineTo(canvas.width/2 + 180, 720);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#0b1220';
+  ctx.stroke();
+  ctx.font = '18px serif';
+  ctx.fillText('Opplæringsansvarlig', canvas.width/2 - 20, 750);
+
+  // Seal
+  ctx.beginPath();
+  ctx.arc(canvas.width-200, 360, 70, 0, Math.PI*2);
+  ctx.fillStyle = '#ffd86b';
+  ctx.fill();
+  ctx.fillStyle = '#0b1220';
+  ctx.font = 'bold 36px sans-serif';
+  ctx.fillText('✓', canvas.width-200, 378);
+
+  // Footer small
+  ctx.font = '14px serif';
+  ctx.fillStyle = '#0b1220';
+  ctx.fillText('Diplom generert automatisk — endelig versjon', canvas.width/2, canvas.height-60);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const link = document.getElementById('downloadLink');
+  link.href = dataUrl;
+  link.download = `diplom_IK-Mat_${res.name.replace(/\s+/g,'_')}.png`;
+  link.style.display = 'inline-block';
+  link.textContent = 'Last ned diplom (PNG)';
+});
+
+</script>
+</body>
+</html>
